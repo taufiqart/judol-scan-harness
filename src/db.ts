@@ -34,9 +34,16 @@ for (let i = 0; ; i++) {
   }
 }
 
+// Fast-path: lewati DDL + migrasi timestamp jika skema terbaru sudah ada.
+const [schemaReady] = (await sql.unsafe(
+  `SELECT (to_regclass('public.ignore_rules') IS NOT NULL
+       AND to_regclass('public.idx_urls_title_trgm') IS NOT NULL
+       AND to_regclass('public.idx_urls_label_score') IS NOT NULL) AS ok`,
+)) as unknown as { ok: boolean }[];
+
 // Serialize schema bootstrap across concurrent worker/API containers to avoid
 // Postgres catalog race (`XX000: tuple concurrently updated` in simple_heap_update).
-await sql.begin(async (tx) => {
+if (!schemaReady?.ok) await sql.begin(async (tx) => {
   await tx.unsafe(`SELECT pg_advisory_xact_lock(7482910)`);
 
   await tx.unsafe(`
