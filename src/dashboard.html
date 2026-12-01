@@ -1039,20 +1039,22 @@ async function refresh() {
   if (refreshing) return;
   refreshing = true;
   const dot = document.getElementById("liveDot");
-  void refreshStats(); // jangan blokir render tabel lain saat /stats lambat
   try {
-    const sections = [
-      ["urls", buildUrlsPath(), renderUrls],
-      ["keywords", "/keywords", renderKeywords],
-      ["queries", "/seed_queries", renderQueries],
-      ["hosts", "/hosts", renderHosts],
-      ["edges", "/edges", renderEdges],
-      ["proxies", "/proxies", renderProxies],
-      ["ignores", "/ignore_rules", renderIgnores],
-    ];
+    // Prioritaskan tab aktif (/urls) lebih dulu agar reload langsung tampil tanpa berebut koneksi dengan /stats.
+    const sections = {
+      urls: [buildUrlsPath(), renderUrls],
+      keywords: ["/keywords", renderKeywords],
+      queries: ["/seed_queries", renderQueries],
+      hosts: ["/hosts", renderHosts],
+      edges: ["/edges", renderEdges],
+      proxies: ["/proxies", renderProxies],
+      ignores: ["/ignore_rules", renderIgnores],
+    };
+    const activeKey = state.tab in sections ? state.tab : "urls";
     let okCount = 0;
     let lastErr = null;
-    await Promise.all(sections.map(async ([key, path, renderFn]) => {
+    const loadOne = async (key) => {
+      const [path, renderFn] = sections[key];
       try {
         state.data[key] = await api(path);
         renderFn();
@@ -1060,7 +1062,10 @@ async function refresh() {
       } catch (err) {
         lastErr = err;
       }
-    }));
+    };
+    await loadOne(activeKey);
+    void refreshStats();
+    await Promise.all(Object.keys(sections).filter(k => k !== activeKey).map(loadOne));
     if (okCount === 0 && lastErr) throw lastErr;
     dot.classList.remove("error");
     const now = new Date().toLocaleTimeString("id-ID", { hour12: false });

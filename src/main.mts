@@ -228,6 +228,33 @@ function toCsv(rows: Record<string, unknown>[]): string {
     ...rows.map((r) => CSV_COLS.map((c) => csvCell(r[c])).join(",")),
   ].join("\n") + "\n";
 }
+let statsCache: { data: Record<string, number>; at: number } | null = null;
+let statsPending: Promise<Record<string, number>> | null = null;
+async function cachedStats(): Promise<Record<string, number>> {
+  if (statsCache && Date.now() - statsCache.at < 10_000) return statsCache.data;
+  if (!statsPending) {
+    statsPending = (async () => {
+      try {
+        const out: Record<string, number> = { urls: 0, pending: 0, proxies: 0, keywords: 0 };
+        for (const r of await query<{ label: string; n: number; p: number }>(
+          `SELECT label, COUNT(*)::int n, COUNT(*) FILTER (WHERE status='pending')::int p FROM urls GROUP BY label`,
+        )) {
+          out[r.label] = r.n;
+          out.urls += r.n;
+          out.pending += r.p;
+        }
+        out.proxies = (await one<{ n: number }>(`SELECT COUNT(*)::int n FROM proxies WHERE alive=1`))!.n;
+        out.keywords = (await one<{ n: number }>(`SELECT COUNT(*)::int n FROM keywords`))!.n;
+        statsCache = { data: out, at: Date.now() };
+        return out;
+      } finally {
+        statsPending = null;
+      }
+    })();
+  }
+  return statsPending;
+}
+
 Bun.serve({
   hostname: API_HOST,
   port: API_PORT,
@@ -247,10 +274,7 @@ Bun.serve({
     if (path === "/")
       return new Response(Bun.file(new URL("./dashboard.html", import.meta.url)));
     if (path === "/stats") {
-      return Response.json({
-        ...(await stats()),
-        pending: (await one<{ n: number }>(`SELECT COUNT(*)::int n FROM urls WHERE status='pending'`))!.n,
-      });
+      return Response.json(await cachedStats());
     }
     if (path === "/search") {
       const q = u.searchParams.get("q");
