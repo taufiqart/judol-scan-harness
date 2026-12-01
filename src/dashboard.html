@@ -950,15 +950,28 @@ function renderAll() {
 }
 
 let refreshing = false;
+function buildUrlsPath() {
+  const urlParams = new URLSearchParams({ limit: "150" });
+  if (state.filters.urlLabel !== "all") urlParams.set("label", state.filters.urlLabel);
+  if (state.filters.urlText.trim()) urlParams.set("q", state.filters.urlText.trim());
+  return `/urls?${urlParams.toString()}`;
+}
+
+async function refreshUrls() {
+  try {
+    state.data.urls = await api(buildUrlsPath());
+    renderUrls();
+  } catch (err) {
+    toast(`Gagal mencari URL: ${err.message}`, "err");
+  }
+}
+
 async function refresh() {
   if (refreshing) return;
   refreshing = true;
   const dot = document.getElementById("liveDot");
   try {
-    const urlParams = new URLSearchParams({ limit: "150" });
-    if (state.filters.urlLabel !== "all") urlParams.set("label", state.filters.urlLabel);
-    if (state.filters.urlText.trim()) urlParams.set("q", state.filters.urlText.trim());
-    const urlPath = `/urls?${urlParams.toString()}`;
+    const urlPath = buildUrlsPath();
     const [stats, keywords, queries, hosts, edges, urls, proxies] = await Promise.all([
       api("/stats"),
       api("/keywords"),
@@ -1020,18 +1033,28 @@ function bindPills(id, onChange) {
   });
 }
 
-bindPills("urlFilterPills", val => { state.filters.urlLabel = val; refresh(); });
+bindPills("urlFilterPills", val => { state.filters.urlLabel = val; refreshUrls(); });
 bindPills("hostFilterPills", val => { state.filters.hostVerdict = val; renderHosts(); });
 bindPills("kwFilterPills", val => { state.filters.kwOrigin = val; renderKeywords(); });
 bindPills("qFilterPills", val => { state.filters.qStatus = val; renderQueries(); });
 
 // Search inputs
 let urlSearchTimer = null;
-document.getElementById("searchUrls").addEventListener("input", e => {
+const searchUrlsEl = document.getElementById("searchUrls");
+searchUrlsEl.addEventListener("input", e => {
   state.filters.urlText = e.target.value;
   renderUrls();
   clearTimeout(urlSearchTimer);
-  urlSearchTimer = setTimeout(() => refresh(), 300);
+  const q = state.filters.urlText.trim();
+  if (q.length === 0 || q.length >= 2) {
+    urlSearchTimer = setTimeout(() => refreshUrls(), 400);
+  }
+});
+searchUrlsEl.addEventListener("keydown", e => {
+  if (e.key === "Enter") {
+    clearTimeout(urlSearchTimer);
+    refreshUrls();
+  }
 });
 document.getElementById("searchHosts").addEventListener("input", e => { state.filters.hostText = e.target.value; renderHosts(); });
 document.getElementById("searchKws").addEventListener("input", e => { state.filters.kwText = e.target.value; renderKeywords(); });

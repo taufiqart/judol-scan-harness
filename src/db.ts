@@ -70,6 +70,10 @@ CREATE INDEX IF NOT EXISTS idx_urls_label ON urls(label);
 CREATE INDEX IF NOT EXISTS idx_urls_host_label ON urls(host, label);
 CREATE INDEX IF NOT EXISTS idx_urls_host_status ON urls(host, status);
 CREATE INDEX IF NOT EXISTS idx_urls_content_hash ON urls(content_hash);
+CREATE INDEX IF NOT EXISTS idx_urls_label_score ON urls(label, score DESC, id DESC);
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE INDEX IF NOT EXISTS idx_urls_url_trgm ON urls USING gin (url gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS idx_urls_title_trgm ON urls USING gin (title gin_trgm_ops);
 
 CREATE TABLE IF NOT EXISTS proxies (
   id SERIAL PRIMARY KEY,

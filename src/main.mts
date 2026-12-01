@@ -202,7 +202,7 @@ function urlFilter(u: URL): { where: string; params: string[]; filtered: boolean
   if (q) {
     params.push(`%${q.replace(/[%_\\]/g, "\\$&")}%`);
     const p = `$${params.length}`;
-    conds.push(`(url ILIKE ${p} OR COALESCE(title,'') ILIKE ${p})`);
+    conds.push(`(url ILIKE ${p} OR title ILIKE ${p})`);
     filtered = true;
   }
 
