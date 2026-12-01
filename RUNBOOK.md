@@ -213,12 +213,15 @@ Semua endpoint selain `/healthz` memerlukan **Basic/Bearer token** dari `API_TOK
 | `/search?q=&engine=&limit=` | `GET` | Jalankan pencarian |
 | `/seed` | `POST` | Tambah seed query (`{"query":"...","limit":10}`) |
 | `/urls?label=&judol=1\|0&q=&limit=` | `GET` | Daftar URL, mendukung cari `q=` di URL/title (limit default `200`, maks `1000`) |
+| `/urls/retry-waf` | `POST` | Masukkan ulang semua URL `waf_blocked` ke antrean `pending` |
+| `/urls/retry-clean` | `POST` | Masukkan ulang URL `clean` yang cocok `pattern` regex (`{"pattern":"slot\|gacor"}`) |
 | `/export.csv` | `GET` | Ekspor CSV dengan filter sama (`limit` default `50.000`, maks `500.000`) |
 | `/hosts` | `GET` | Daftar host |
 | `/edges` | `GET` | Relasi link antar URL/host |
 | `/keywords` | `GET` / `POST` / `DELETE` | Kelola keyword |
 | `/seed_queries` | `GET` | Daftar seed query |
 | `/proxies` | `GET` | Daftar proxy |
+| `/ignore_rules` | `GET` / `POST` / `DELETE` | Kelola regex ignore domain/URL sebelum masuk antrean |
 
 Contoh penggunaan:
 

@@ -5,7 +5,7 @@ import { isIP } from "node:net";
 
 import { UA } from "./ua.ts";
 import { engineBlocked, markEngineDown } from "./db.ts";
-import { nextProxy } from "./proxy.ts";
+import { nextProxy, markProxyResult, fetchWithProxy } from "./proxy.ts";
 
 export interface FetchResult {
   html: string | null;
@@ -13,6 +13,7 @@ export interface FetchResult {
   status: number; // http code or 0 on network failure
   via: "plain" | "scrapling";
   contentType: string;
+  dnsNotFound?: boolean;
 }
 
 const SCRAPLING_URL = process.env.SCRAPLING_URL ?? "http://localhost:8090";
@@ -42,25 +43,44 @@ function privateAddress(ip: string): boolean {
     v.startsWith("feb") || v.startsWith("ff");
 }
 
-/** Tolak target privat/loopback/link-local sebelum fetch (basic SSRF guard). */
-async function allowedTarget(raw: string): Promise<boolean> {
-  if (ALLOW_PRIVATE_FETCH) return true;
+const DNS_NOT_FOUND_CODES = new Set(["ENOTFOUND", "EAI_NONAME", "ENODATA"]);
+const DNS_CACHE_TTL_MS = 300_000;
+const DNS_CACHE_MAX = 5_000;
+type TargetCheck = "ok" | "blocked" | "dns_not_found";
+const dnsCache = new Map<string, { result: TargetCheck; at: number }>();
+
+function cacheDns(host: string, result: TargetCheck): TargetCheck {
+  if (dnsCache.size >= DNS_CACHE_MAX) {
+    const oldest = dnsCache.keys().next().value;
+    if (oldest !== undefined) dnsCache.delete(oldest);
+  }
+  dnsCache.set(host, { result, at: Date.now() });
+  return result;
+}
+
+/** Tolak target privat/loopback/link-local sebelum fetch (basic SSRF guard) & deteksi DNS tidak ditemukan. */
+async function checkTarget(raw: string): Promise<TargetCheck> {
+  if (ALLOW_PRIVATE_FETCH) return "ok";
   let u: URL;
-  try { u = new URL(raw); } catch { return false; }
-  if (u.protocol !== "http:" && u.protocol !== "https:") return false;
+  try { u = new URL(raw); } catch { return "blocked"; }
+  if (u.protocol !== "http:" && u.protocol !== "https:") return "blocked";
   const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  if (!host || BLOCKED_HOST.test(host)) return false;
-  if (isIP(host)) return !privateAddress(host);
+  if (!host || BLOCKED_HOST.test(host)) return "blocked";
+  if (isIP(host)) return privateAddress(host) ? "blocked" : "ok";
+  const cached = dnsCache.get(host);
+  if (cached && Date.now() - cached.at < DNS_CACHE_TTL_MS) return cached.result;
   try {
     const addrs = await lookup(host, { all: true });
-    return addrs.length > 0 && addrs.every((a) => !privateAddress(a.address));
-  } catch {
-    return false;
+    if (addrs.length === 0) return cacheDns(host, "dns_not_found");
+    return cacheDns(host, addrs.every((a) => !privateAddress(a.address)) ? "ok" : "blocked");
+  } catch (e) {
+    const code = (e as { code?: string })?.code ?? "";
+    return cacheDns(host, DNS_NOT_FOUND_CODES.has(code) ? "dns_not_found" : "blocked");
   }
 }
 
-function blocked(url: string, via: "plain" | "scrapling"): FetchResult {
-  return { html: null, finalUrl: url, status: 0, via, contentType: "" };
+function blocked(url: string, via: "plain" | "scrapling", dnsNotFound = false): FetchResult {
+  return { html: null, finalUrl: url, status: 0, via, contentType: "", ...(dnsNotFound ? { dnsNotFound: true } : {}) };
 }
 
 function looksLikeBot(status: number, html: string | null): boolean {
@@ -80,8 +100,7 @@ export function isHtmlOrText(contentType: string): boolean {
 
 async function bunFetch(url: string): Promise<FetchResult> {
   try {
-    const proxy = await nextProxy();
-    const res = await fetch(url, { ...(proxy ? { proxy } : {}), headers: UA, redirect: "follow", timeout: 20_000 });
+    const res = await fetchWithProxy(url, { headers: UA, redirect: "follow", timeout: 20_000 });
     const contentType = res.headers.get("content-type") ?? "";
     return {
       html: res.status === 200 && isHtmlOrText(contentType) ? await res.text() : null,
@@ -95,28 +114,40 @@ async function bunFetch(url: string): Promise<FetchResult> {
   }
 }
 
+async function postScrapling(url: string, proxy?: string): Promise<FetchResult | null> {
+  const res = await fetch(`${SCRAPLING_URL}/fetch`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(proxy ? { url, proxy } : { url }),
+    timeout: 60_000,
+  });
+  if (!res.ok) {
+    await markEngineDown("fetch:scrapling", `http ${res.status}`, res.status);
+    return { html: null, finalUrl: url, status: res.status, via: "scrapling", contentType: "" };
+  }
+  const d = await res.json<{ html?: string; final_url?: string; status?: number; content_type?: string }>();
+  return {
+    html: d.html ?? null,
+    finalUrl: d.final_url ?? url,
+    status: d.status ?? 200,
+    via: "scrapling",
+    contentType: d.content_type ?? "",
+  };
+}
+
 async function scraplingFetch(url: string): Promise<FetchResult> {
   if (await engineBlocked("fetch:scrapling")) return { html: null, finalUrl: url, status: 0, via: "scrapling", contentType: "" };
   try {
     const proxy = await nextProxy();
-    const res = await fetch(`${SCRAPLING_URL}/fetch`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(proxy ? { url, proxy } : { url }),
-      timeout: 60_000,
-    });
-    if (!res.ok) {
-      await markEngineDown("fetch:scrapling", `http ${res.status}`, res.status);
-      return { html: null, finalUrl: url, status: res.status, via: "scrapling", contentType: "" };
+    const first = await postScrapling(url, proxy);
+    if (!first) return { html: null, finalUrl: url, status: 0, via: "scrapling", contentType: "" };
+    if (proxy && first.status === 0) {
+      await markProxyResult(proxy, false);
+      const direct = await postScrapling(url);
+      return direct ?? first;
     }
-    const d = await res.json<{ html?: string; final_url?: string; status?: number; content_type?: string }>();
-    return {
-      html: d.html ?? null,
-      finalUrl: d.final_url ?? url,
-      status: d.status ?? 200,
-      via: "scrapling",
-      contentType: d.content_type ?? "",
-    };
+    if (proxy && first.status > 0) void markProxyResult(proxy, true);
+    return first;
   } catch (e) {
     await markEngineDown("fetch:scrapling", String(e));
     return { html: null, finalUrl: url, status: 0, via: "scrapling", contentType: "" };
@@ -125,12 +156,17 @@ async function scraplingFetch(url: string): Promise<FetchResult> {
 
 /** Cheap fetch first; escalate to Scrapling when blocked or no body. */
 export async function fetchPage(url: string): Promise<FetchResult> {
-  if (!(await allowedTarget(url))) return blocked(url, "plain");
+  const initial = await checkTarget(url);
+  if (initial !== "ok") return blocked(url, "plain", initial === "dns_not_found");
   const plain = await bunFetch(url);
-  if (!(await allowedTarget(plain.finalUrl))) return blocked(plain.finalUrl, "plain");
+  const redir = await checkTarget(plain.finalUrl);
+  if (redir !== "ok") return blocked(plain.finalUrl, "plain", redir === "dns_not_found");
   if (!isHtmlOrText(plain.contentType)) return plain;
   if (!looksLikeBot(plain.status, plain.html)) return plain;
   const stealth = await scraplingFetch(url);
-  if (stealth.html && !(await allowedTarget(stealth.finalUrl))) return blocked(stealth.finalUrl, "scrapling");
+  if (stealth.html) {
+    const stealthTarget = await checkTarget(stealth.finalUrl);
+    if (stealthTarget !== "ok") return blocked(stealth.finalUrl, "scrapling", stealthTarget === "dns_not_found");
+  }
   return stealth.html ? stealth : plain;
 }

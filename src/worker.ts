@@ -78,6 +78,12 @@ export async function processOne(row: UrlRow): Promise<string> {
   const host = row.host ?? normHost(row.url);
   await upsertHost(host, row.discovered_from ?? "seed");
   const res = await fetchPage(row.url);
+  if (res.dnsNotFound) {
+    await updateUrl(row.id, { status: "skipped", skip_reason: "dns_not_found", fetched_at: nowSec() });
+    await stopHost(host, "dead_end");
+    await dropHostPending(host, "host_dns_not_found");
+    return "skipped dns_not_found";
+  }
   if (!isHtmlOrText(res.contentType)) {
     await updateUrl(row.id, { status: "skipped", skip_reason: "static_content_type", fetched_at: nowSec() });
     return `skipped static_content_type (${res.contentType})`;

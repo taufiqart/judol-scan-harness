@@ -3,7 +3,7 @@
 import { $ } from "bun";
 import { UA } from "./ua.ts";
 import { engineBlocked, insertUrl, markEngineDown, normUrl, query } from "./db.ts";
-import { nextProxy } from "./proxy.ts";
+import { fetchWithProxy, nextProxy } from "./proxy.ts";
 export interface SearchHit {
   url: string;
   title: string;
@@ -81,17 +81,11 @@ async function searxSpaceUrls(): Promise<string[]> {
   const endpoint = SEARX_SPACE_URL.endsWith(".json")
     ? new URL(SEARX_SPACE_URL)
     : new URL("data/instances.json", SEARX_SPACE_URL.endsWith("/") ? SEARX_SPACE_URL : `${SEARX_SPACE_URL}/`);
-  const proxy = await nextProxy();
-  const res = await fetch(endpoint, {
-    ...(proxy ? { proxy } : {}),
+  const res = await fetchWithProxy(endpoint, {
     headers: UA,
     timeout: LIMIT_MS,
     signal: AbortSignal.timeout(LIMIT_MS),
-  }).catch(() => fetch(endpoint, {
-    headers: UA,
-    timeout: LIMIT_MS,
-    signal: AbortSignal.timeout(LIMIT_MS),
-  }));
+  });
   if (!res.ok) throw new Error(`searx.space ${res.status}`);
   const d = await res.json<{ instances: Record<string, unknown> }>();
   const urls = [...new Set(
@@ -306,9 +300,7 @@ async function apiAttempt(
   body: unknown,
 ): Promise<ApiAttempt> {
   try {
-    const proxy = await nextProxy();
-    const res = await fetch(url, {
-      ...(proxy ? { proxy } : {}),
+    const res = await fetchWithProxy(url, {
       method: "POST",
       headers: { "content-type": "application/json", ...headers },
       body: JSON.stringify(body),

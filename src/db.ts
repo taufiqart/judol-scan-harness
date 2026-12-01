@@ -141,6 +141,15 @@ CREATE TABLE IF NOT EXISTS evidence_links (
   found_on_host TEXT NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_evidence_url_host ON evidence_links ((md5(url)), found_on_host);
+CREATE TABLE IF NOT EXISTS ignore_rules (
+  id         SERIAL PRIMARY KEY,
+  pattern    TEXT NOT NULL,
+  target     TEXT NOT NULL DEFAULT 'both',          -- domain | url | both
+  note       TEXT,
+  enabled    INTEGER NOT NULL DEFAULT 1,
+  created_at DOUBLE PRECISION
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_ignore_rules_unique ON ignore_rules ((md5(pattern)), target);
 `);
   await tx.unsafe(`
   UPDATE urls SET fetched_at=FLOOR(fetched_at/1000) WHERE fetched_at > 100000000000;
@@ -271,18 +280,117 @@ export function isStaticAssetUrl(raw: string): boolean {
   }
 }
 
-/** Enqueue idempoten (R17): dedup lewat norm_url unik. Return true jika benar-benar baru. */
+export type IgnoreTarget = "domain" | "url" | "both";
+export interface IgnoreRuleRow {
+  id: number;
+  pattern: string;
+  target: IgnoreTarget;
+  note: string | null;
+  enabled: number;
+  created_at: number | null;
+}
+
+const IGNORE_CACHE_TTL_MS = 30_000;
+let ignoreCache: { rules: { re: RegExp; target: IgnoreTarget }[]; at: number } | null = null;
+
+async function getCompiledIgnoreRules() {
+  if (ignoreCache && Date.now() - ignoreCache.at < IGNORE_CACHE_TTL_MS) return ignoreCache.rules;
+  const rows = await query<{ pattern: string; target: string }>(
+    `SELECT pattern, target FROM ignore_rules WHERE enabled=1 ORDER BY id ASC`,
+  );
+  const compiled: { re: RegExp; target: IgnoreTarget }[] = [];
+  for (const r of rows) {
+    try {
+      const target: IgnoreTarget = r.target === "domain" || r.target === "url" ? r.target : "both";
+      compiled.push({ re: new RegExp(r.pattern, "i"), target });
+    } catch { /* skip invalid regex */ }
+  }
+  ignoreCache = { rules: compiled, at: Date.now() };
+  return compiled;
+}
+
+/** Cek apakah URL atau domain cocok dengan salah satu regex ignore aktif. */
+export async function isIgnoredUrl(rawUrl: string, host?: string): Promise<boolean> {
+  const rules = await getCompiledIgnoreRules();
+  if (!rules.length) return false;
+  const h = host ?? normHost(rawUrl);
+  for (const { re, target } of rules) {
+    if (target === "domain" && re.test(h)) return true;
+    if (target === "url" && re.test(rawUrl)) return true;
+    if (target === "both" && (re.test(h) || re.test(rawUrl))) return true;
+  }
+  return false;
+}
+
+export async function listIgnoreRules(): Promise<IgnoreRuleRow[]> {
+  return query<IgnoreRuleRow>(`SELECT id, pattern, target, note, enabled, created_at FROM ignore_rules ORDER BY id DESC`);
+}
+
+export async function addIgnoreRule(pattern: string, target: IgnoreTarget = "both", note = ""): Promise<void> {
+  await run(
+    `INSERT INTO ignore_rules (pattern, target, note, enabled, created_at) VALUES ($1, $2, $3, 1, unixepoch())
+     ON CONFLICT DO NOTHING`,
+    [pattern, target, note || null],
+  );
+  ignoreCache = null;
+}
+
+export async function deleteIgnoreRule(id: number): Promise<void> {
+  await run(`DELETE FROM ignore_rules WHERE id=$1`, [id]);
+  ignoreCache = null;
+}
+
+/** Masukkan ulang semua URL berlabel waf_blocked ke antrean pending dan aktifkan kembali host dead_end. */
+export async function retryWafBlocked(): Promise<number> {
+  return sql.begin(async (tx) => {
+    await tx.unsafe(
+      `UPDATE hosts SET status='active'
+       WHERE status='dead_end'
+         AND host IN (SELECT DISTINCT host FROM urls WHERE label='waf_blocked' AND host IS NOT NULL)`,
+    );
+    const res = (await tx.unsafe(
+      `UPDATE urls
+       SET status='pending', label='unclassified', attempts=0, claimed_at=NULL
+       WHERE label='waf_blocked'`,
+    )) as unknown as { affectedRows?: number; length?: number };
+    return res.affectedRows ?? res.length ?? 0;
+  });
+}
+
+/** Masukkan ulang URL berlabel clean yang cocok regex (url/title) ke antrean pending. */
+export async function retryCleanByRegex(pattern: string): Promise<number> {
+  return sql.begin(async (tx) => {
+    await tx.unsafe(
+      `UPDATE hosts SET status='active', verdict='unknown', miss_count=0
+       WHERE (status IN ('stopped', 'dead_end') OR verdict='clean')
+         AND host IN (SELECT DISTINCT host FROM urls WHERE label='clean' AND (url ~* $1 OR title ~* $1) AND host IS NOT NULL)`,
+      [pattern],
+    );
+    const res = (await tx.unsafe(
+      `UPDATE urls
+       SET status='pending', label='unclassified', attempts=0, claimed_at=NULL
+       WHERE label='clean' AND (url ~* $1 OR title ~* $1)`,
+      [pattern],
+    )) as unknown as { affectedRows?: number; length?: number };
+    return res.affectedRows ?? res.length ?? 0;
+  });
+}
+
+/** Enqueue idempoten (R17): dedup lewat norm_url unik, lewati host dead_end/stopped & ignore_rules. Return true jika benar-benar baru. */
 export async function enqueue(
   url: string, discoveredFrom: string, kind: "seed" | "internal" | "external" | "redirect",
   priority: number, depth: number,
 ): Promise<boolean> {
   const n = normUrl(url);
   if (!n || isStaticAssetUrl(n)) return false;
+  const host = normHost(n);
+  if (await isIgnoredUrl(n, host)) return false;
   return (await run(
     `INSERT INTO urls (url, norm_url, host, discovered_from, source, kind, priority, depth, status, created_at)
-     VALUES ($1, $2, $3, $4, 'crawl', $5, $6, $7, 'pending', unixepoch())
+     SELECT $1, $2, $3, $4, 'crawl', $5, $6, $7, 'pending', unixepoch()
+     WHERE NOT EXISTS (SELECT 1 FROM hosts WHERE host = $3 AND status IN ('dead_end', 'stopped'))
      ON CONFLICT DO NOTHING`,
-    [url, n, normHost(n), discoveredFrom, kind, priority, depth],
+    [url, n, host, discoveredFrom, kind, priority, depth],
   )) > 0;
 }
 
@@ -476,11 +584,13 @@ export async function insertUrl(
   if (isStaticAssetUrl(url)) return false;
   // dedup lewat norm_url; url asli tetap disimpan
   const n = normUrl(url) ?? url;
+  const host = normHost(n);
+  if (await isIgnoredUrl(n, host)) return false;
   return (await run(
     `INSERT INTO urls (url, norm_url, host, discovered_from, source, depth, status, created_at)
      VALUES ($1, $2, $3, $4, $5, $6, $7, unixepoch())
      ON CONFLICT DO NOTHING`,
-    [url, n, normHost(n), discoveredFrom, source, depth, pending ? "pending" : "skipped"],
+    [url, n, host, discoveredFrom, source, depth, pending ? "pending" : "skipped"],
   )) > 0;
 }
 
@@ -512,21 +622,29 @@ export async function insertProxy(url: string, origin: string): Promise<boolean>
 
 export async function aliveProxies(): Promise<ProxyRow[]> {
   return query<ProxyRow>(
-    `SELECT * FROM proxies WHERE alive=1 AND fail_count < 5 ORDER BY latency_ms ASC, last_checked ASC`,
+    `SELECT * FROM proxies WHERE alive=1 AND fail_count < 3 ORDER BY latency_ms ASC, last_checked ASC`,
   );
 }
 
-export async function reportProxy(id: number, ok: boolean, latency?: number) {
+async function updateProxyStatus(whereSql: string, key: number | string, ok: boolean, latency?: number) {
   if (ok)
     await run(
-      `UPDATE proxies SET fail_count=0, alive=1, latency_ms=COALESCE($1, latency_ms), last_checked=unixepoch() WHERE id=$2`,
-      [latency ?? null, id],
+      `UPDATE proxies SET fail_count=0, alive=1, latency_ms=COALESCE($1, latency_ms), last_checked=unixepoch() WHERE ${whereSql}`,
+      [latency ?? null, key],
     );
   else
     await run(
-      `UPDATE proxies SET fail_count=fail_count+1, alive=CASE WHEN fail_count+1 >= 5 THEN 0 ELSE alive END, last_checked=unixepoch() WHERE id=$1`,
-      [id],
+      `UPDATE proxies SET fail_count=fail_count+1, alive=CASE WHEN fail_count+1 >= 3 THEN 0 ELSE alive END, last_checked=unixepoch() WHERE ${whereSql}`,
+      [key],
     );
+}
+
+export async function reportProxy(id: number, ok: boolean, latency?: number) {
+  await updateProxyStatus(ok ? "id=$2" : "id=$1", id, ok, latency);
+}
+
+export async function reportProxyByUrl(url: string, ok: boolean, latency?: number) {
+  await updateProxyStatus(ok ? "md5(url)=md5($2)" : "md5(url)=md5($1)", url, ok, latency);
 }
 
 export async function stats(): Promise<Record<string, number>> {

@@ -6,7 +6,7 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { NO_DECISION, NO_LLM, PURE_NLP } from "./flags.ts";
-import { stats, insertSeedQueries, takeUnusedSeedQueries, markSeedQueriesUsed, claimByUrl, query, one, run } from "./db.ts";
+import { stats, insertSeedQueries, takeUnusedSeedQueries, markSeedQueriesUsed, claimByUrl, query, one, run, listIgnoreRules, addIgnoreRule, deleteIgnoreRule, retryWafBlocked, retryCleanByRegex, type IgnoreTarget } from "./db.ts";
 import { seedFromEnv, harvestPool, checkProxies } from "./proxy.ts";
 import { search, searchStream, keywordQueries, hasHealthySearchEngine } from "./search-adapter.ts";
 import { workerLoop, processOne } from "./worker.ts";
@@ -269,6 +269,22 @@ Bun.serve({
         f.params,
       ));
     }
+    if (path === "/urls/retry-waf" && req.method === "POST") {
+      const retried = await retryWafBlocked();
+      return Response.json({ ok: true, retried });
+    }
+    if (path === "/urls/retry-clean" && req.method === "POST") {
+      const { pattern } = await req.json().catch(() => ({ pattern: null }));
+      const p = String(pattern ?? "").trim();
+      if (!p) return new Response("missing pattern", { status: 400 });
+      try { new RegExp(p, "i"); } catch { return new Response("invalid regex", { status: 400 }); }
+      try {
+        const retried = await retryCleanByRegex(p);
+        return Response.json({ ok: true, retried, pattern: p });
+      } catch (e) {
+        return new Response(`invalid postgres regex: ${e}`, { status: 400 });
+      }
+    }
     if (path === "/export.csv") {
       const f = urlFilter(u);
       if (!f) return new Response("bad judol (use 1/0)", { status: 400 });
@@ -329,6 +345,25 @@ Bun.serve({
     }
     if (path === "/proxies") {
       return Response.json(await query(`SELECT url, origin, alive, latency_ms, fail_count FROM proxies ORDER BY alive DESC, latency_ms LIMIT 500`));
+    }
+    if (path === "/ignore_rules") {
+      if (req.method === "POST") {
+        const { pattern, target, note } = await req.json().catch(() => ({ pattern: null }));
+        const p = String(pattern ?? "").trim();
+        if (!p) return new Response("missing pattern", { status: 400 });
+        try { new RegExp(p, "i"); } catch { return new Response("invalid regex", { status: 400 }); }
+        const t: IgnoreTarget = target === "domain" || target === "url" ? target : "both";
+        await addIgnoreRule(p, t, String(note ?? "").trim());
+        return Response.json({ ok: true, pattern: p, target: t });
+      }
+      if (req.method === "DELETE") {
+        const { id } = await req.json().catch(() => ({ id: null }));
+        const n = Number(id);
+        if (!Number.isInteger(n) || n <= 0) return new Response("bad id", { status: 400 });
+        await deleteIgnoreRule(n);
+        return Response.json({ ok: true });
+      }
+      return Response.json(await listIgnoreRules());
     }
     if (path === "/seed" && req.method === "POST") {
       const { query, limit } = await req.json().catch(() => ({ query: null }));

@@ -596,6 +596,7 @@
     <button type="button" class="tab-btn" data-tab="queries">Search Queries <span class="tab-count" id="cnt-queries">0</span></button>
     <button type="button" class="tab-btn" data-tab="edges">Host Graph <span class="tab-count" id="cnt-edges">0</span></button>
     <button type="button" class="tab-btn" data-tab="proxies">Proxies <span class="tab-count" id="cnt-proxies">0</span></button>
+    <button type="button" class="tab-btn" data-tab="ignores">Ignore Rules <span class="tab-count" id="cnt-ignores">0</span></button>
   </nav>
 
   <!-- URLs Panel -->
@@ -615,6 +616,11 @@
         <input type="search" class="search-input" id="searchUrls" placeholder="Cari URL atau title...">
       </div>
     </div>
+    <form class="inline-form" id="retryCleanForm">
+      <button type="button" id="retryWafBtn" class="btn-sm">Retry WAF Blocked</button>
+      <input name="pattern" placeholder="Regex URL/title clean untuk di-retry, mis. slot|gacor|togel" required style="flex:1;min-width:220px">
+      <button type="submit" class="btn-primary">Retry Clean (Regex)</button>
+    </form>
     <div class="table-wrap">
       <table id="urlTable">
         <thead>
@@ -756,6 +762,37 @@
       </table>
     </div>
   </section>
+
+  <!-- Ignore Rules Panel -->
+  <section class="panel" id="panel-ignores">
+    <div class="panel-header">
+      <div class="panel-title">
+        <h2>Ignore Rules (Regex)</h2>
+        <span>URL atau domain yang cocok regex ini dilewati sebelum masuk antrean</span>
+      </div>
+      <div class="toolbar">
+        <input type="search" class="search-input" id="searchIgnores" placeholder="Cari regex atau catatan...">
+      </div>
+    </div>
+    <form class="inline-form" id="addIgnore">
+      <input name="pattern" placeholder="Regex, mis. (^|\.)google\.com$" required style="flex:2;min-width:220px">
+      <select name="target" title="Target pencocokan">
+        <option value="both">Domain &amp; URL</option>
+        <option value="domain">Domain saja</option>
+        <option value="url">URL penuh</option>
+      </select>
+      <input name="note" placeholder="Catatan (opsional)" style="flex:1;min-width:140px">
+      <button type="submit" class="btn-primary">Tambah Ignore</button>
+    </form>
+    <div class="table-wrap">
+      <table id="ignoreTable">
+        <thead>
+          <tr><th>Pattern Regex</th><th>Target</th><th>Catatan</th><th>Aksi</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
 </div>
 
 <div class="toast-wrap" id="toastWrap"></div>
@@ -769,7 +806,7 @@ const state = {
   tab: "urls",
   auto: true,
   timer: null,
-  data: { stats: {}, urls: [], hosts: [], keywords: [], queries: [], edges: [], proxies: [] },
+  data: { stats: {}, urls: [], hosts: [], keywords: [], queries: [], edges: [], proxies: [], ignores: [] },
   filters: {
     urlLabel: "all", urlText: "",
     hostVerdict: "all", hostText: "",
@@ -777,6 +814,7 @@ const state = {
     qStatus: "all", qText: "",
     edgeText: "",
     proxyText: "",
+    ignoreText: "",
   }
 };
 
@@ -939,6 +977,22 @@ function renderProxies() {
   `).join("") || `<tr class="empty-row"><td colspan="5">Tidak ada proxy</td></tr>`;
 }
 
+function renderIgnores() {
+  const q = state.filters.ignoreText.toLowerCase();
+  const rows = (state.data.ignores || []).filter(r =>
+    !q || `${r.pattern} ${r.note ?? ""}`.toLowerCase().includes(q)
+  );
+  document.getElementById("cnt-ignores").textContent = (state.data.ignores || []).length;
+  document.querySelector("#ignoreTable tbody").innerHTML = rows.map(r => `
+    <tr>
+      <td class="mono">${esc(r.pattern)}</td>
+      <td><span class="badge">${esc(r.target)}</span></td>
+      <td>${esc(r.note || "—")}</td>
+      <td><button type="button" class="btn-danger" data-del-ignore="${r.id}">Hapus</button></td>
+    </tr>
+  `).join("") || `<tr class="empty-row"><td colspan="4">Belum ada regex ignore</td></tr>`;
+}
+
 function renderAll() {
   renderStats();
   renderUrls();
@@ -947,6 +1001,7 @@ function renderAll() {
   renderQueries();
   renderEdges();
   renderProxies();
+  renderIgnores();
 }
 
 let refreshing = false;
@@ -972,7 +1027,7 @@ async function refresh() {
   const dot = document.getElementById("liveDot");
   try {
     const urlPath = buildUrlsPath();
-    const [stats, keywords, queries, hosts, edges, urls, proxies] = await Promise.all([
+    const [stats, keywords, queries, hosts, edges, urls, proxies, ignores] = await Promise.all([
       api("/stats"),
       api("/keywords"),
       api("/seed_queries"),
@@ -980,8 +1035,9 @@ async function refresh() {
       api("/edges"),
       api(urlPath),
       api("/proxies"),
+      api("/ignore_rules"),
     ]);
-    state.data = { stats, keywords, queries, hosts, edges, urls, proxies };
+    state.data = { stats, keywords, queries, hosts, edges, urls, proxies, ignores };
     renderAll();
     dot.classList.remove("error");
     const now = new Date().toLocaleTimeString("id-ID", { hour12: false });
@@ -1061,6 +1117,7 @@ document.getElementById("searchKws").addEventListener("input", e => { state.filt
 document.getElementById("searchQueries").addEventListener("input", e => { state.filters.qText = e.target.value; renderQueries(); });
 document.getElementById("searchEdges").addEventListener("input", e => { state.filters.edgeText = e.target.value; renderEdges(); });
 document.getElementById("searchProxies").addEventListener("input", e => { state.filters.proxyText = e.target.value; renderProxies(); });
+document.getElementById("searchIgnores").addEventListener("input", e => { state.filters.ignoreText = e.target.value; renderIgnores(); });
 
 // Header actions
 document.getElementById("toggleAuto").addEventListener("click", () => setAuto(!state.auto));
@@ -1091,8 +1148,87 @@ document.getElementById("addKw").addEventListener("submit", async e => {
   }
 });
 
-// Delete keyword
+// Retry WAF & Retry Clean by regex
+document.getElementById("retryWafBtn").addEventListener("click", async e => {
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  try {
+    const r = await api("/urls/retry-waf", { method: "POST" });
+    toast(`${fmt(r.retried)} URL waf_blocked dimasukkan ulang ke antrean`);
+    await refresh();
+  } catch (err) {
+    toast(`Gagal retry WAF: ${err.message}`, "err");
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+document.getElementById("retryCleanForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const btn = e.target.querySelector("button[type=submit]");
+  const f = new FormData(e.target);
+  const pattern = String(f.get("pattern") || "").trim();
+  btn.disabled = true;
+  try {
+    const r = await api("/urls/retry-clean", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ pattern })
+    });
+    toast(`${fmt(r.retried)} URL clean cocok "${pattern}" di-retry`);
+    e.target.reset();
+    await refresh();
+  } catch (err) {
+    toast(`Gagal retry clean: ${err.message}`, "err");
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// Add ignore rule
+document.getElementById("addIgnore").addEventListener("submit", async e => {
+  e.preventDefault();
+  const btn = e.target.querySelector("button[type=submit]");
+  const f = new FormData(e.target);
+  const pattern = String(f.get("pattern") || "").trim();
+  const target = String(f.get("target") || "both");
+  const note = String(f.get("note") || "").trim();
+  btn.disabled = true;
+  try {
+    await api("/ignore_rules", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ pattern, target, note })
+    });
+    e.target.reset();
+    toast(`Ignore rule "${pattern}" ditambahkan`);
+    await refresh();
+  } catch (err) {
+    toast(`Gagal menambah ignore rule: ${err.message}`, "err");
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// Delete keyword or ignore rule
 document.addEventListener("click", async e => {
+  const delIgn = e.target.closest("[data-del-ignore]");
+  if (delIgn && !delIgn.disabled) {
+    delIgn.disabled = true;
+    try {
+      await api("/ignore_rules", {
+        method: "DELETE",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id: Number(delIgn.dataset.delIgnore) })
+      });
+      toast("Ignore rule dihapus");
+      await refresh();
+    } catch (err) {
+      toast(`Gagal menghapus: ${err.message}`, "err");
+      delIgn.disabled = false;
+    }
+    return;
+  }
   const btn = e.target.closest("[data-del-term]");
   if (!btn || btn.disabled) return;
   const term = btn.dataset.delTerm;

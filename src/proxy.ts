@@ -1,5 +1,5 @@
 // Proxy management: PROXY_LIST env seed + internet pool harvester + health check.
-import { insertProxy, reportProxy, query } from "./db.ts";
+import { insertProxy, reportProxy, reportProxyByUrl, query } from "./db.ts";
 
 const POOL_URLS = (
   process.env.PROXY_POOL_URLS ??
@@ -31,7 +31,7 @@ export async function harvestPool() {
 export async function checkProxies(sample = 20) {
   // refresh candidate list: try oldest first so all get cycled
   const all = await query<{ id: number; url: string }>(
-    `SELECT id, url FROM proxies WHERE alive=1 AND fail_count < 5 ORDER BY last_checked ASC LIMIT $1`,
+    `SELECT id, url FROM proxies WHERE alive=1 AND fail_count < 3 ORDER BY last_checked ASC LIMIT $1`,
     [sample],
   );
   await Promise.all(
@@ -46,6 +46,7 @@ export async function checkProxies(sample = 20) {
       }
     }),
   );
+  aliveCache = null;
 }
 
 let aliveCache: { urls: string[]; at: number } | null = null;
@@ -55,7 +56,7 @@ let proxyIdx = 0;
 export async function getAliveProxyUrls(): Promise<string[]> {
   if (aliveCache && Date.now() - aliveCache.at < 60_000) return aliveCache.urls;
   const rows = await query<{ url: string }>(
-    `SELECT url FROM proxies WHERE alive=1 AND fail_count < 5
+    `SELECT url FROM proxies WHERE alive=1 AND fail_count < 3
      ORDER BY CASE origin WHEN 'env' THEN 0 ELSE 1 END, latency_ms ASC NULLS LAST, fail_count ASC
      LIMIT 50`,
   );
@@ -68,6 +69,38 @@ export async function nextProxy(): Promise<string | undefined> {
   const urls = await getAliveProxyUrls();
   if (!urls.length) return undefined;
   return urls[proxyIdx++ % urls.length];
+}
+
+/** Catat hasil pemakaian proxy; proxy gagal langsung dikeluarkan dari cache memori & ditandai di DB. */
+export async function markProxyResult(proxyUrl: string | undefined, ok: boolean, latencyMs?: number) {
+  if (!proxyUrl) return;
+  if (!ok && aliveCache) {
+    aliveCache.urls = aliveCache.urls.filter((u) => u !== proxyUrl);
+  }
+  await reportProxyByUrl(proxyUrl, ok, latencyMs).catch(() => {});
+}
+
+/** Fetch via proxy dengan auto-switch saat proxy gagal, lalu fallback direct jika semua proxy gagal. */
+export async function fetchWithProxy(
+  input: string | URL,
+  init: RequestInit & { timeout?: number } = {},
+  maxProxies = 2,
+): Promise<Response> {
+  const tried = new Set<string>();
+  for (let i = 0; i < maxProxies; i++) {
+    const proxy = await nextProxy();
+    if (!proxy || tried.has(proxy)) break;
+    tried.add(proxy);
+    const t0 = performance.now();
+    try {
+      const res = await fetch(input, { ...init, proxy });
+      void markProxyResult(proxy, true, Math.round(performance.now() - t0));
+      return res;
+    } catch {
+      await markProxyResult(proxy, false);
+    }
+  }
+  return fetch(input, init);
 }
 
 
