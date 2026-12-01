@@ -24,7 +24,7 @@ Never commit `.env` or `.api-token` to git (both are listed in `.gitignore`).
 ### Local Services
 - `SEARXNG_URL`: Local SearXNG instance URL (default: `http://127.0.0.1:8888`).
 - `SEARX_SPACE_URL`: Public SearXNG instance list JSON endpoint (default: `https://searx.space/data/instances.json`).
-- `SCRAPLING_URL`: Scrapling sidecar URL for bot/challenge fallback and Bing scraping (default: `http://127.0.0.1:8090`).
+- `SCRAPLING_URL`: Scrapling sidecar URL(s) for bot/challenge fallback and Bing scraping (default: `http://127.0.0.1:8090`). Supports comma-separated multiple instances (e.g., `http://127.0.0.1:8090,http://127.0.0.1:8091`) with automatic round-robin and failover.
 - `MOLI_BIN`: Path/name of the `moli` CLI binary used for DuckDuckGo search via proxy (default: `moli`).
 - `ALLOW_PRIVATE_FETCH`: Set to `1` only if you intentionally need to fetch private/loopback IP URLs (SSRF guard is enabled by default).
 

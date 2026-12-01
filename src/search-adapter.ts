@@ -4,6 +4,7 @@ import { $ } from "bun";
 import { UA } from "./ua.ts";
 import { engineBlocked, insertUrl, markEngineDown, normUrl, query } from "./db.ts";
 import { fetchWithProxy, nextProxy } from "./proxy.ts";
+import { callScrapling } from "./fetcher.ts";
 export interface SearchHit {
   url: string;
   title: string;
@@ -12,7 +13,6 @@ export interface SearchHit {
 }
 const SEARXNG_URL = process.env.SEARXNG_URL ?? "http://localhost:8888";
 const SEARX_SPACE_URL = process.env.SEARX_SPACE_URL ?? "https://searx.space/";
-const SCRAPLING_URL = process.env.SCRAPLING_URL ?? "http://localhost:8090";
 const MOLI_BIN = process.env.MOLI_BIN ?? "moli";
 const ENV_PROXIES = (process.env.PROXY_LIST ?? "").split(/[,\s]+/).filter(Boolean);
 const LIMIT_MS = 45_000;
@@ -188,21 +188,11 @@ function unwrapRedirect(raw: string): string | null {
   }
 }
 
-// Scrapling sidecar: /fetch plain tier (impersonate chrome) + optional proxy.
+// Scrapling sidecar: /fetch plain tier (impersonate chrome) + optional proxy (multi-instance round-robin).
 export async function sidecarFetch(url: string, proxy?: string | null): Promise<string | null> {
-  try {
-    const res = await fetch(`${SCRAPLING_URL}/fetch`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(proxy ? { url, proxy } : { url }),
-      timeout: LIMIT_MS,
-    });
-    if (!res.ok) return null;
-    const d = await res.json<{ status?: number; html?: string }>();
-    return d.status === 200 ? (d.html ?? null) : null;
-  } catch {
-    return null;
-  }
+  const res = await callScrapling(url, proxy, LIMIT_MS);
+  if (!res) return null;
+  return res.data.status === 200 ? (res.data.html ?? null) : null;
 }
 
 // Bing via scrapling sidecar: IP host masih bersih untuk Bing (Google/DDG CAPTCHA).

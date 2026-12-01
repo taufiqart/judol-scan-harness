@@ -16,7 +16,25 @@ export interface FetchResult {
   dnsNotFound?: boolean;
 }
 
-const SCRAPLING_URL = process.env.SCRAPLING_URL ?? "http://localhost:8090";
+export const SCRAPLING_URLS = (process.env.SCRAPLING_URL ?? "http://localhost:8090")
+  .split(/[,\s]+/)
+  .map((s) => s.trim().replace(/\/+$/, ""))
+  .filter(Boolean);
+if (!SCRAPLING_URLS.length) SCRAPLING_URLS.push("http://localhost:8090");
+
+const SCRAPLING_INSTANCE_COOLDOWN_MS = 60_000;
+const scraplingDownUntil = new Map<string, number>();
+let scraplingIdx = 0;
+
+/** Pilih instance Scrapling berikutnya (round-robin), lewati yang sedang cooldown jika ada instance lain. */
+function pickScraplingEndpoints(): string[] {
+  const now = Date.now();
+  const n = SCRAPLING_URLS.length;
+  const start = scraplingIdx++ % n;
+  const ordered = Array.from({ length: n }, (_, i) => SCRAPLING_URLS[(start + i) % n]);
+  const healthy = ordered.filter((u) => (scraplingDownUntil.get(u) ?? 0) <= now);
+  return healthy.length ? healthy : ordered;
+}
 const CHALLENGE_MARKERS = [
   "captcha", "hcaptcha", "cf-challenge", "challenge-platform",
   "just a moment", "verifying you are human", "anubis", "within.website",
@@ -114,44 +132,70 @@ async function bunFetch(url: string): Promise<FetchResult> {
   }
 }
 
-async function postScrapling(url: string, proxy?: string): Promise<FetchResult | null> {
-  const res = await fetch(`${SCRAPLING_URL}/fetch`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(proxy ? { url, proxy } : { url }),
-    timeout: 60_000,
-  });
-  if (!res.ok) {
-    await markEngineDown("fetch:scrapling", `http ${res.status}`, res.status);
-    return { html: null, finalUrl: url, status: res.status, via: "scrapling", contentType: "" };
+export interface ScraplingResponse {
+  html?: string;
+  final_url?: string;
+  status?: number;
+  content_type?: string;
+}
+
+/** Panggil pool Scrapling sidecar secara round-robin dengan failover otomatis antar instance. */
+export async function callScrapling(
+  url: string,
+  proxy?: string | null,
+  timeoutMs = 60_000,
+): Promise<{ data: ScraplingResponse; httpStatus: number } | null> {
+  for (const endpoint of pickScraplingEndpoints()) {
+    try {
+      const res = await fetch(`${endpoint}/fetch`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(proxy ? { url, proxy } : { url }),
+        timeout: timeoutMs,
+      });
+      if (!res.ok) {
+        scraplingDownUntil.set(endpoint, Date.now() + SCRAPLING_INSTANCE_COOLDOWN_MS);
+        continue;
+      }
+      scraplingDownUntil.delete(endpoint);
+      const data = await res.json<ScraplingResponse>();
+      return { data, httpStatus: res.status };
+    } catch {
+      scraplingDownUntil.set(endpoint, Date.now() + SCRAPLING_INSTANCE_COOLDOWN_MS);
+    }
   }
-  const d = await res.json<{ html?: string; final_url?: string; status?: number; content_type?: string }>();
+  return null;
+}
+
+async function postScrapling(url: string, proxy?: string): Promise<FetchResult | null> {
+  const res = await callScrapling(url, proxy, 60_000);
+  if (!res) return null;
+  const d = res.data;
   return {
     html: d.html ?? null,
+    final_url: undefined,
     finalUrl: d.final_url ?? url,
     status: d.status ?? 200,
     via: "scrapling",
     contentType: d.content_type ?? "",
-  };
+  } as FetchResult;
 }
 
 async function scraplingFetch(url: string): Promise<FetchResult> {
   if (await engineBlocked("fetch:scrapling")) return { html: null, finalUrl: url, status: 0, via: "scrapling", contentType: "" };
-  try {
-    const proxy = await nextProxy();
-    const first = await postScrapling(url, proxy);
-    if (!first) return { html: null, finalUrl: url, status: 0, via: "scrapling", contentType: "" };
-    if (proxy && first.status === 0) {
-      await markProxyResult(proxy, false);
-      const direct = await postScrapling(url);
-      return direct ?? first;
-    }
-    if (proxy && first.status > 0) void markProxyResult(proxy, true);
-    return first;
-  } catch (e) {
-    await markEngineDown("fetch:scrapling", String(e));
+  const proxy = await nextProxy();
+  const first = await postScrapling(url, proxy);
+  if (!first) {
+    await markEngineDown("fetch:scrapling", "all scrapling instances failed");
     return { html: null, finalUrl: url, status: 0, via: "scrapling", contentType: "" };
   }
+  if (proxy && first.status === 0) {
+    await markProxyResult(proxy, false);
+    const direct = await postScrapling(url);
+    return direct ?? first;
+  }
+  if (proxy && first.status > 0) void markProxyResult(proxy, true);
+  return first;
 }
 
 /** Cheap fetch first; escalate to Scrapling when blocked or no body. */
