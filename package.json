@@ -1,0 +1,15 @@
+{
+  "name": "judol-hackathon",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "bun run src/main.mts",
+    "serve": "bun run src/main.mts --serve",
+    "worker": "bun run src/worker-main.mts",
+    "seed": "bun run src/main.mts --seed",
+    "migrate": "python3 scripts/migrate.py"
+  },
+  "engines": {
+    "bun": ">=1.1"
+  }
+}

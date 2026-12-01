@@ -1,0 +1,16 @@
+# runtime secrets and local data
+.env
+.api-token
+config/searxng/settings.yml
+scan.db
+scan.db-shm
+scan.db-wal
+backup/
+*.dump
+
+# dependencies / caches
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+/judol-pgdata

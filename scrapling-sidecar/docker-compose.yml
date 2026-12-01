@@ -1,0 +1,18 @@
+services:
+  scrapling:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: judol-scrapling:latest
+    container_name: judol-scrapling
+    restart: unless-stopped
+    ports:
+      - "${SCRAPLING_BIND:-127.0.0.1}:${SCRAPLING_PORT:-8090}:8090"
+    environment:
+      SCRAPLING_HOST: 0.0.0.0
+      SCRAPLING_PORT: 8090
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/healthz', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5

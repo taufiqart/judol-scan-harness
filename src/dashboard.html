@@ -1,0 +1,1115 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Judol Scan Dashboard</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0b0f17;
+    --surface: #111827;
+    --surface-2: #182234;
+    --surface-hover: #1e293b;
+    --border: #243044;
+    --border-strong: #334155;
+    --text: #f1f5f9;
+    --text-muted: #94a3b8;
+    --text-dim: #64748b;
+    --accent: #3b82f6;
+    --accent-hover: #2563eb;
+    --red: #f87171;
+    --red-bg: rgba(248, 113, 113, 0.12);
+    --red-bd: rgba(248, 113, 113, 0.3);
+    --green: #4ade80;
+    --green-bg: rgba(74, 222, 128, 0.12);
+    --green-bd: rgba(74, 222, 128, 0.3);
+    --amber: #fbbf24;
+    --amber-bg: rgba(251, 191, 36, 0.12);
+    --amber-bd: rgba(251, 191, 36, 0.3);
+    --blue: #60a5fa;
+    --blue-bg: rgba(96, 165, 250, 0.12);
+    --blue-bd: rgba(96, 165, 250, 0.3);
+    --gray: #94a3b8;
+    --gray-bg: rgba(148, 163, 184, 0.12);
+    --gray-bd: rgba(148, 163, 184, 0.25);
+    --radius: 10px;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    padding: 20px 24px 48px;
+    font: 14px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .container {
+    max-width: 1320px;
+    margin: 0 auto;
+  }
+
+  /* Header */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding-bottom: 18px;
+    margin-bottom: 20px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .brand-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    background: linear-gradient(135deg, #2563eb, #0ea5e9);
+    display: grid;
+    place-items: center;
+    font-weight: 700;
+    font-size: 16px;
+    color: #fff;
+    box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
+  }
+
+  .brand h1 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+
+  .brand p {
+    margin: 0;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .live-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 11px;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.6);
+    animation: pulse 2s infinite;
+  }
+
+  .dot.paused {
+    background: var(--amber);
+    animation: none;
+  }
+
+  .dot.error {
+    background: var(--red);
+    animation: none;
+  }
+
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.55); }
+    70% { box-shadow: 0 0 0 7px rgba(74, 222, 128, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(74, 222, 128, 0); }
+  }
+
+  /* Buttons & Inputs */
+  button, .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    padding: 7px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-2);
+    color: var(--text);
+    cursor: pointer;
+    text-decoration: none;
+    transition: background 0.15s, border-color 0.15s, transform 0.05s;
+  }
+
+  button:hover, .btn:hover {
+    background: var(--surface-hover);
+    border-color: #475569;
+  }
+
+  button:active, .btn:active {
+    transform: translateY(1px);
+  }
+
+  button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+
+  .btn-primary:hover {
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
+  }
+
+  .btn-sm {
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+
+  input, select {
+    font: inherit;
+    font-size: 13px;
+    padding: 7px 11px;
+    border-radius: 8px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg);
+    color: var(--text);
+    outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+
+  input:focus, select:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.18);
+  }
+
+  /* Stats Grid */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+    gap: 12px;
+    margin-bottom: 22px;
+  }
+
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .stat-card::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    background: var(--border-strong);
+  }
+
+  .stat-card.judol::before { background: var(--red); }
+  .stat-card.clean::before { background: var(--green); }
+  .stat-card.pending::before { background: var(--amber); }
+  .stat-card.urls::before { background: var(--blue); }
+  .stat-card.keywords::before { background: #a78bfa; }
+  .stat-card.proxies::before { background: #2dd4bf; }
+
+  .stat-label {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    margin-bottom: 4px;
+  }
+
+  .stat-value {
+    font-size: 24px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+  }
+
+  .stat-card.judol .stat-value { color: var(--red); }
+  .stat-card.clean .stat-value { color: var(--green); }
+  .stat-card.pending .stat-value { color: var(--amber); }
+
+  /* Tabs */
+  .tabs-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 12px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .tab-btn {
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--text-muted);
+    padding: 8px 13px;
+    border-radius: 8px;
+    white-space: nowrap;
+  }
+
+  .tab-btn:hover {
+    background: var(--surface);
+    color: var(--text);
+    border-color: var(--border);
+  }
+
+  .tab-btn.active {
+    background: var(--surface-2);
+    color: var(--text);
+    border-color: var(--border-strong);
+  }
+
+  .tab-count {
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--bg);
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+  }
+
+  .tab-btn.active .tab-count {
+    color: var(--blue);
+    border-color: var(--blue-bd);
+  }
+
+  /* Panel */
+  .panel {
+    display: none;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+
+  .panel.active {
+    display: block;
+  }
+
+  .panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(15, 23, 42, 0.45);
+  }
+
+  .panel-title h2 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .panel-title span {
+    display: block;
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 2px;
+  }
+
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .search-input {
+    min-width: 220px;
+  }
+
+  .filter-pills {
+    display: inline-flex;
+    background: var(--bg);
+    padding: 3px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    gap: 2px;
+  }
+
+  .pill {
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    padding: 4px 10px;
+    font-size: 12px;
+    border-radius: 6px;
+  }
+
+  .pill:hover {
+    background: var(--surface);
+    color: var(--text);
+  }
+
+  .pill.active {
+    background: var(--surface-2);
+    color: var(--text);
+  }
+
+  .inline-form {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(11, 15, 23, 0.35);
+  }
+
+  /* Tables */
+  .table-wrap {
+    max-height: 62vh;
+    overflow: auto;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+
+  thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: #141c2b;
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    text-align: left;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border-strong);
+    white-space: nowrap;
+  }
+
+  tbody td {
+    padding: 9px 14px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: middle;
+  }
+
+  tbody tr:hover {
+    background: var(--surface-hover);
+  }
+
+  tbody tr:last-child td {
+    border-bottom: none;
+  }
+
+  .mono {
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+
+  .num {
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .truncate {
+    max-width: 380px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .truncate-sm {
+    max-width: 240px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  a.ext-link {
+    color: var(--blue);
+    text-decoration: none;
+  }
+
+  a.ext-link:hover {
+    text-decoration: underline;
+  }
+
+  /* Badges */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--gray-bd);
+    background: var(--gray-bg);
+    color: var(--gray);
+    white-space: nowrap;
+  }
+
+  .badge.judol, .badge.dead {
+    color: var(--red);
+    background: var(--red-bg);
+    border-color: var(--red-bd);
+  }
+
+  .badge.clean, .badge.alive, .badge.done {
+    color: var(--green);
+    background: var(--green-bg);
+    border-color: var(--green-bd);
+  }
+
+  .badge.pending, .badge.learned, .badge.waiting {
+    color: var(--amber);
+    background: var(--amber-bg);
+    border-color: var(--amber-bd);
+  }
+
+  .badge.manual {
+    color: var(--blue);
+    background: var(--blue-bg);
+    border-color: var(--blue-bd);
+  }
+
+  .btn-del {
+    padding: 4px 8px;
+    font-size: 12px;
+    color: var(--red);
+    background: transparent;
+    border-color: transparent;
+  }
+
+  .btn-del:hover:not(:disabled) {
+    background: var(--red-bg);
+    border-color: var(--red-bd);
+  }
+
+  .empty-row td {
+    text-align: center;
+    padding: 32px 16px;
+    color: var(--text-dim);
+  }
+
+  /* Toast */
+  .toast-wrap {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    z-index: 50;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .toast {
+    padding: 10px 14px;
+    border-radius: 8px;
+    background: var(--surface-2);
+    border: 1px solid var(--border-strong);
+    color: var(--text);
+    font-size: 13px;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
+    animation: slideIn 0.18s ease-out;
+  }
+
+  .toast.ok { border-left: 3px solid var(--green); }
+  .toast.err { border-left: 3px solid var(--red); }
+
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @media (max-width: 720px) {
+    body { padding: 14px 12px 36px; }
+    .search-input { min-width: 160px; flex: 1; }
+    .truncate { max-width: 200px; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">JS</div>
+      <div>
+        <h1>Judol Scan Harness</h1>
+        <p id="lastUpdated">Memuat data...</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <div class="live-pill" id="livePill">
+        <span class="dot" id="liveDot"></span>
+        <span id="liveText">Auto 5s</span>
+      </div>
+      <button type="button" id="toggleAuto" class="btn-sm">Jeda</button>
+      <button type="button" id="refreshNow" class="btn-sm">Refresh</button>
+      <a class="btn btn-sm" href="/export.csv?judol=1">CSV Judol</a>
+      <a class="btn btn-sm" href="/export.csv?judol=0">CSV Non-Judol</a>
+      <a class="btn btn-sm" href="/export.csv">CSV Semua</a>
+    </div>
+  </header>
+
+  <section class="stats-grid" id="stats"></section>
+
+  <nav class="tabs-bar" id="tabsBar" role="tablist">
+    <button type="button" class="tab-btn active" data-tab="urls">URLs <span class="tab-count" id="cnt-urls">0</span></button>
+    <button type="button" class="tab-btn" data-tab="hosts">Hosts <span class="tab-count" id="cnt-hosts">0</span></button>
+    <button type="button" class="tab-btn" data-tab="keywords">Keywords <span class="tab-count" id="cnt-keywords">0</span></button>
+    <button type="button" class="tab-btn" data-tab="queries">Search Queries <span class="tab-count" id="cnt-queries">0</span></button>
+    <button type="button" class="tab-btn" data-tab="edges">Host Graph <span class="tab-count" id="cnt-edges">0</span></button>
+    <button type="button" class="tab-btn" data-tab="proxies">Proxies <span class="tab-count" id="cnt-proxies">0</span></button>
+  </nav>
+
+  <!-- URLs Panel -->
+  <section class="panel active" id="panel-urls">
+    <div class="panel-header">
+      <div class="panel-title">
+        <h2>URL Terbaru</h2>
+        <span>Hasil crawl &amp; klasifikasi halaman terbaru</span>
+      </div>
+      <div class="toolbar">
+        <div class="filter-pills" id="urlFilterPills">
+          <button type="button" class="pill active" data-val="all">Semua</button>
+          <button type="button" class="pill" data-val="judol">Judol</button>
+          <button type="button" class="pill" data-val="clean">Clean</button>
+          <button type="button" class="pill" data-val="pending">Pending</button>
+        </div>
+        <input type="search" class="search-input" id="searchUrls" placeholder="Cari URL atau title...">
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table id="urlTable">
+        <thead>
+          <tr><th>Label</th><th>URL</th><th>Title</th><th>Score</th><th>Depth</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Hosts Panel -->
+  <section class="panel" id="panel-hosts">
+    <div class="panel-header">
+      <div class="panel-title">
+        <h2>Host &amp; Verdict Domain</h2>
+        <span>Verdict per domain, miss counter, dan kuota internal</span>
+      </div>
+      <div class="toolbar">
+        <div class="filter-pills" id="hostFilterPills">
+          <button type="button" class="pill active" data-val="all">Semua</button>
+          <button type="button" class="pill" data-val="judol">Judol</button>
+          <button type="button" class="pill" data-val="unknown">Unknown</button>
+          <button type="button" class="pill" data-val="clean">Clean</button>
+        </div>
+        <input type="search" class="search-input" id="searchHosts" placeholder="Cari host...">
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table id="hostTable">
+        <thead>
+          <tr><th>Host</th><th>Verdict</th><th>Status</th><th>Miss</th><th>Internal</th><th>Judol Pages</th><th>Pending</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Keywords Panel -->
+  <section class="panel" id="panel-keywords">
+    <div class="panel-header">
+      <div class="panel-title">
+        <h2>Keywords</h2>
+        <span>Keyword skor &amp; knowledge loop — tambah manual atau kelola</span>
+      </div>
+      <div class="toolbar">
+        <div class="filter-pills" id="kwFilterPills">
+          <button type="button" class="pill active" data-val="all">Semua</button>
+          <button type="button" class="pill" data-val="manual">Manual</button>
+          <button type="button" class="pill" data-val="learned">Learned</button>
+          <button type="button" class="pill" data-val="seed">Seed</button>
+        </div>
+        <input type="search" class="search-input" id="searchKws" placeholder="Cari keyword...">
+      </div>
+    </div>
+    <form class="inline-form" id="addKw">
+      <input name="term" placeholder="Tambah keyword baru, mis. slot thailand" required minlength="3" style="flex:1;min-width:220px">
+      <input name="weight" type="number" value="3" min="1" max="10" style="width:90px" title="Bobot skor (1-10)">
+      <button type="submit" class="btn-primary">Tambah Keyword</button>
+    </form>
+    <div class="table-wrap">
+      <table id="kwTable">
+        <thead>
+          <tr><th>Term</th><th>Weight</th><th>Origin</th><th>Learned From</th><th>Aksi</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Queries Panel -->
+  <section class="panel" id="panel-queries">
+    <div class="panel-header">
+      <div class="panel-title">
+        <h2>Search Queries</h2>
+        <span>Query dari LLM yang dipakai otomatis atau seed manual</span>
+      </div>
+      <div class="toolbar">
+        <div class="filter-pills" id="qFilterPills">
+          <button type="button" class="pill active" data-val="all">Semua</button>
+          <button type="button" class="pill" data-val="waiting">Menunggu</button>
+          <button type="button" class="pill" data-val="done">Dicari</button>
+        </div>
+        <input type="search" class="search-input" id="searchQueries" placeholder="Cari query atau asal...">
+      </div>
+    </div>
+    <form class="inline-form" id="addSeed">
+      <input name="query" placeholder="Jalankan seed search baru, mis. situs slot gacor" required minlength="3" style="flex:1;min-width:220px">
+      <input name="limit" type="number" value="15" min="1" max="50" style="width:90px" title="Limit hasil">
+      <button type="submit" class="btn-primary">Seed Search</button>
+    </form>
+    <div class="table-wrap">
+      <table id="qTable">
+        <thead>
+          <tr><th>Query</th><th>Status</th><th>Asal URL</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Edges Panel -->
+  <section class="panel" id="panel-edges">
+    <div class="panel-header">
+      <div class="panel-title">
+        <h2>Edges (Graph Host)</h2>
+        <span>Relasi antar domain yang ditemukan saat crawling</span>
+      </div>
+      <div class="toolbar">
+        <input type="search" class="search-input" id="searchEdges" placeholder="Cari host atau via URL...">
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table id="edgeTable">
+        <thead>
+          <tr><th>Dari Host</th><th>Ke Host</th><th>Tipe</th><th>Via URL</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Proxies Panel -->
+  <section class="panel" id="panel-proxies">
+    <div class="panel-header">
+      <div class="panel-title">
+        <h2>Proxies</h2>
+        <span>Status proxy aktif, latensi, dan jumlah kegagalan</span>
+      </div>
+      <div class="toolbar">
+        <input type="search" class="search-input" id="searchProxies" placeholder="Cari proxy atau origin...">
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table id="proxyTable">
+        <thead>
+          <tr><th>Proxy URL</th><th>Origin</th><th>Status</th><th>Latency</th><th>Fail Count</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<div class="toast-wrap" id="toastWrap"></div>
+
+<script>
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const safeUrl = u => /^https?:\/\//i.test(String(u ?? "")) ? u : "#";
+const fmt = n => Number(n ?? 0).toLocaleString("id-ID");
+
+const state = {
+  tab: "urls",
+  auto: true,
+  timer: null,
+  data: { stats: {}, urls: [], hosts: [], keywords: [], queries: [], edges: [], proxies: [] },
+  filters: {
+    urlLabel: "all", urlText: "",
+    hostVerdict: "all", hostText: "",
+    kwOrigin: "all", kwText: "",
+    qStatus: "all", qText: "",
+    edgeText: "",
+    proxyText: "",
+  }
+};
+
+function toast(msg, type = "ok") {
+  const el = document.createElement("div");
+  el.className = `toast ${type}`;
+  el.textContent = msg;
+  const wrap = document.getElementById("toastWrap");
+  wrap.appendChild(el);
+  setTimeout(() => el.remove(), 3200);
+}
+
+async function api(path, opts) {
+  const res = await fetch(path, opts);
+  if (!res.ok) {
+    const txt = await res.text().catch(() => res.statusText);
+    throw new Error(txt || `HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
+function renderStats() {
+  const s = state.data.stats || {};
+  const priority = ["urls", "judol", "clean", "pending", "keywords", "proxies"];
+  const keys = [...priority.filter(k => k in s), ...Object.keys(s).filter(k => !priority.includes(k))];
+  const labels = {
+    urls: "Total URLs",
+    judol: "Judol",
+    clean: "Clean",
+    pending: "Pending",
+    keywords: "Keywords",
+    proxies: "Proxies Aktif"
+  };
+  document.getElementById("stats").innerHTML = keys.map(k => `
+    <div class="stat-card ${esc(k)}">
+      <div class="stat-label">${esc(labels[k] || k)}</div>
+      <div class="stat-value">${fmt(s[k])}</div>
+    </div>
+  `).join("");
+}
+
+function renderUrls() {
+  const q = state.filters.urlText.toLowerCase();
+  const rows = state.data.urls.filter(u => {
+    if (state.filters.urlLabel !== "all" && u.label !== state.filters.urlLabel) return false;
+    if (q && !(`${u.url} ${u.title ?? ""}`.toLowerCase().includes(q))) return false;
+    return true;
+  });
+  document.getElementById("cnt-urls").textContent = state.data.urls.length;
+  document.querySelector("#urlTable tbody").innerHTML = rows.map(u => `
+    <tr>
+      <td><span class="badge ${esc(u.label)}">${esc(u.label)}</span></td>
+      <td class="truncate mono" title="${esc(u.url)}">
+        <a class="ext-link" href="${esc(safeUrl(u.url))}" target="_blank" rel="noopener">${esc(u.url)}</a>
+      </td>
+      <td class="truncate-sm" title="${esc(u.title || "")}">${esc(u.title || "—")}</td>
+      <td class="num">${u.score ?? 0}</td>
+      <td class="num">${u.depth ?? 0}</td>
+    </tr>
+  `).join("") || `<tr class="empty-row"><td colspan="5">Tidak ada URL yang cocok</td></tr>`;
+}
+
+function renderHosts() {
+  const q = state.filters.hostText.toLowerCase();
+  const rows = state.data.hosts.filter(h => {
+    if (state.filters.hostVerdict !== "all" && h.verdict !== state.filters.hostVerdict) return false;
+    if (q && !(String(h.host).toLowerCase().includes(q))) return false;
+    return true;
+  });
+  document.getElementById("cnt-hosts").textContent = state.data.hosts.length;
+  document.querySelector("#hostTable tbody").innerHTML = rows.map(h => `
+    <tr>
+      <td class="truncate-sm mono" title="${esc(h.host)}">${esc(h.host)}</td>
+      <td><span class="badge ${esc(h.verdict)}">${esc(h.verdict)}</span></td>
+      <td>${esc(h.status)}</td>
+      <td class="num">${h.miss_count ?? 0}</td>
+      <td class="num">${h.internal_queued ?? 0}</td>
+      <td class="num">${h.judol_pages ?? 0}</td>
+      <td class="num">${h.pending ?? 0}</td>
+    </tr>
+  `).join("") || `<tr class="empty-row"><td colspan="7">Tidak ada host yang cocok</td></tr>`;
+}
+
+function renderKeywords() {
+  const q = state.filters.kwText.toLowerCase();
+  const rows = state.data.keywords.filter(k => {
+    if (state.filters.kwOrigin !== "all" && k.origin !== state.filters.kwOrigin) return false;
+    if (q && !(String(k.term).toLowerCase().includes(q))) return false;
+    return true;
+  });
+  document.getElementById("cnt-keywords").textContent = state.data.keywords.length;
+  document.querySelector("#kwTable tbody").innerHTML = rows.map(k => {
+    const isSeed = k.origin === "seed";
+    return `
+      <tr>
+        <td class="mono">${esc(k.term)}</td>
+        <td class="num">${k.weight}</td>
+        <td><span class="badge ${esc(k.origin)}">${esc(k.origin)}</span></td>
+        <td class="truncate-sm mono" title="${esc(k.learned_from || "")}">${esc(k.learned_from || "—")}</td>
+        <td>
+          <button type="button" class="btn-del" data-del-term="${esc(k.term)}" ${isSeed ? 'disabled title="Seed keyword tidak bisa dihapus"' : 'title="Hapus keyword"'}>
+            ${isSeed ? "Terkunci" : "Hapus"}
+          </button>
+        </td>
+      </tr>
+    `;
+  }).join("") || `<tr class="empty-row"><td colspan="5">Tidak ada keyword yang cocok</td></tr>`;
+}
+
+function renderQueries() {
+  const q = state.filters.qText.toLowerCase();
+  const rows = state.data.queries.filter(item => {
+    if (state.filters.qStatus === "done" && !item.used) return false;
+    if (state.filters.qStatus === "waiting" && item.used) return false;
+    if (q && !(`${item.query} ${item.origin_url ?? ""}`.toLowerCase().includes(q))) return false;
+    return true;
+  });
+  document.getElementById("cnt-queries").textContent = state.data.queries.length;
+  document.querySelector("#qTable tbody").innerHTML = rows.map(item => `
+    <tr>
+      <td class="mono">${esc(item.query)}</td>
+      <td><span class="badge ${item.used ? "done" : "waiting"}">${item.used ? "Dicari" : "Menunggu"}</span></td>
+      <td class="truncate-sm mono" title="${esc(item.origin_url || "")}">${esc(item.origin_url || "—")}</td>
+    </tr>
+  `).join("") || `<tr class="empty-row"><td colspan="3">Tidak ada search query</td></tr>`;
+}
+
+function renderEdges() {
+  const q = state.filters.edgeText.toLowerCase();
+  const rows = state.data.edges.filter(e => {
+    if (!q) return true;
+    return `${e.from_host} ${e.to_host} ${e.via_url ?? ""}`.toLowerCase().includes(q);
+  });
+  document.getElementById("cnt-edges").textContent = state.data.edges.length;
+  document.querySelector("#edgeTable tbody").innerHTML = rows.map(e => `
+    <tr>
+      <td class="truncate-sm mono">${esc(e.from_host)} <span class="badge ${esc(e.from_verdict || "unknown")}">${esc(e.from_verdict || "unknown")}</span></td>
+      <td class="truncate-sm mono">${esc(e.to_host)} <span class="badge ${esc(e.to_verdict || "unknown")}">${esc(e.to_verdict || "unknown")}</span></td>
+      <td><span class="badge">${esc(e.type || "link")}</span></td>
+      <td class="truncate-sm mono" title="${esc(e.via_url || "")}">${esc(e.via_url || "—")}</td>
+    </tr>
+  `).join("") || `<tr class="empty-row"><td colspan="4">Tidak ada edge</td></tr>`;
+}
+
+function renderProxies() {
+  const q = state.filters.proxyText.toLowerCase();
+  const rows = state.data.proxies.filter(p => {
+    if (!q) return true;
+    return `${p.url} ${p.origin ?? ""}`.toLowerCase().includes(q);
+  });
+  document.getElementById("cnt-proxies").textContent = state.data.proxies.length;
+  document.querySelector("#proxyTable tbody").innerHTML = rows.map(p => `
+    <tr>
+      <td class="truncate-sm mono" title="${esc(p.url)}">${esc(p.url)}</td>
+      <td><span class="badge">${esc(p.origin || "—")}</span></td>
+      <td><span class="badge ${p.alive ? "alive" : "dead"}">${p.alive ? "Alive" : "Dead"}</span></td>
+      <td class="num">${p.latency_ms != null ? `${p.latency_ms} ms` : "—"}</td>
+      <td class="num">${p.fail_count ?? 0}</td>
+    </tr>
+  `).join("") || `<tr class="empty-row"><td colspan="5">Tidak ada proxy</td></tr>`;
+}
+
+function renderAll() {
+  renderStats();
+  renderUrls();
+  renderHosts();
+  renderKeywords();
+  renderQueries();
+  renderEdges();
+  renderProxies();
+}
+
+let refreshing = false;
+async function refresh() {
+  if (refreshing) return;
+  refreshing = true;
+  const dot = document.getElementById("liveDot");
+  try {
+    const urlPath = state.filters.urlLabel === "all"
+      ? "/urls?limit=150"
+      : `/urls?label=${encodeURIComponent(state.filters.urlLabel)}&limit=150`;
+    const [stats, keywords, queries, hosts, edges, urls, proxies] = await Promise.all([
+      api("/stats"),
+      api("/keywords"),
+      api("/seed_queries"),
+      api("/hosts"),
+      api("/edges"),
+      api(urlPath),
+      api("/proxies"),
+    ]);
+    state.data = { stats, keywords, queries, hosts, edges, urls, proxies };
+    renderAll();
+    dot.classList.remove("error");
+    const now = new Date().toLocaleTimeString("id-ID", { hour12: false });
+    document.getElementById("lastUpdated").textContent = `Terakhir diperbarui: ${now}`;
+  } catch (err) {
+    dot.classList.add("error");
+    document.getElementById("lastUpdated").textContent = `Gagal memuat: ${err.message}`;
+  } finally {
+    refreshing = false;
+  }
+}
+
+function setAuto(on) {
+  state.auto = on;
+  const dot = document.getElementById("liveDot");
+  const txt = document.getElementById("liveText");
+  const btn = document.getElementById("toggleAuto");
+  if (state.timer) clearInterval(state.timer);
+  if (on) {
+    state.timer = setInterval(refresh, 5000);
+    dot.classList.remove("paused");
+    txt.textContent = "Auto 5s";
+    btn.textContent = "Jeda";
+  } else {
+    state.timer = null;
+    dot.classList.add("paused");
+    txt.textContent = "Dijeda";
+    btn.textContent = "Lanjut";
+  }
+}
+
+// Tabs
+document.getElementById("tabsBar").addEventListener("click", e => {
+  const btn = e.target.closest(".tab-btn");
+  if (!btn) return;
+  const tab = btn.dataset.tab;
+  state.tab = tab;
+  document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b === btn));
+  document.querySelectorAll(".panel").forEach(p => p.classList.toggle("active", p.id === `panel-${tab}`));
+});
+
+// Filter pills helper
+function bindPills(id, onChange) {
+  document.getElementById(id).addEventListener("click", e => {
+    const pill = e.target.closest(".pill");
+    if (!pill) return;
+    document.querySelectorAll(`#${id} .pill`).forEach(p => p.classList.toggle("active", p === pill));
+    onChange(pill.dataset.val);
+  });
+}
+
+bindPills("urlFilterPills", val => { state.filters.urlLabel = val; refresh(); });
+bindPills("hostFilterPills", val => { state.filters.hostVerdict = val; renderHosts(); });
+bindPills("kwFilterPills", val => { state.filters.kwOrigin = val; renderKeywords(); });
+bindPills("qFilterPills", val => { state.filters.qStatus = val; renderQueries(); });
+
+// Search inputs
+document.getElementById("searchUrls").addEventListener("input", e => { state.filters.urlText = e.target.value; renderUrls(); });
+document.getElementById("searchHosts").addEventListener("input", e => { state.filters.hostText = e.target.value; renderHosts(); });
+document.getElementById("searchKws").addEventListener("input", e => { state.filters.kwText = e.target.value; renderKeywords(); });
+document.getElementById("searchQueries").addEventListener("input", e => { state.filters.qText = e.target.value; renderQueries(); });
+document.getElementById("searchEdges").addEventListener("input", e => { state.filters.edgeText = e.target.value; renderEdges(); });
+document.getElementById("searchProxies").addEventListener("input", e => { state.filters.proxyText = e.target.value; renderProxies(); });
+
+// Header actions
+document.getElementById("toggleAuto").addEventListener("click", () => setAuto(!state.auto));
+document.getElementById("refreshNow").addEventListener("click", () => refresh());
+
+// Add keyword
+document.getElementById("addKw").addEventListener("submit", async e => {
+  e.preventDefault();
+  const btn = e.target.querySelector("button[type=submit]");
+  const f = new FormData(e.target);
+  const term = String(f.get("term") || "").trim();
+  const weight = Number(f.get("weight")) || 3;
+  btn.disabled = true;
+  try {
+    await api("/keywords", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ term, weight })
+    });
+    e.target.reset();
+    e.target.querySelector('[name="weight"]').value = "3";
+    toast(`Keyword "${term}" ditambahkan`);
+    await refresh();
+  } catch (err) {
+    toast(`Gagal menambah keyword: ${err.message}`, "err");
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// Delete keyword
+document.addEventListener("click", async e => {
+  const btn = e.target.closest("[data-del-term]");
+  if (!btn || btn.disabled) return;
+  const term = btn.dataset.delTerm;
+  btn.disabled = true;
+  try {
+    await api("/keywords", {
+      method: "DELETE",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ term })
+    });
+    toast(`Keyword "${term}" dihapus`);
+    await refresh();
+  } catch (err) {
+    toast(`Gagal menghapus: ${err.message}`, "err");
+    btn.disabled = false;
+  }
+});
+
+// Seed search
+document.getElementById("addSeed").addEventListener("submit", async e => {
+  e.preventDefault();
+  const btn = e.target.querySelector("button[type=submit]");
+  const f = new FormData(e.target);
+  const query = String(f.get("query") || "").trim();
+  const limit = Number(f.get("limit")) || 15;
+  btn.disabled = true;
+  btn.textContent = "Mencari...";
+  try {
+    const res = await api("/seed", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ query, limit })
+    });
+    e.target.reset();
+    e.target.querySelector('[name="limit"]').value = "15";
+    toast(`Seed "${query}" selesai (${res.hits ?? 0} hasil)`);
+    await refresh();
+  } catch (err) {
+    toast(`Gagal seed search: ${err.message}`, "err");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Seed Search";
+  }
+});
+
+refresh();
+setAuto(true);
+</script>
+</body>
+</html>

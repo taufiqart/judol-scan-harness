@@ -1,0 +1,128 @@
+# External services for judol-hackathon.
+# Start: docker compose up -d
+
+services:
+  searxng:
+    image: searxng/searxng:latest
+    container_name: searxng
+    restart: unless-stopped
+    ports:
+      - "${SEARXNG_BIND:-127.0.0.1}:8888:8080"
+    volumes:
+      - ./config/searxng/settings.yml:/etc/searxng/settings.yml:ro
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: judol-postgres
+    restart: unless-stopped
+    ports:
+      - "${PG_BIND:-127.0.0.1}:5433:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-judol}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib}
+      POSTGRES_DB: ${POSTGRES_DB:-judol}
+    volumes:
+      - ./judol-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-judol} -d ${POSTGRES_DB:-judol}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  scrapling:
+    build:
+      context: ./scrapling-sidecar
+      dockerfile: Dockerfile
+    image: judol-scrapling:latest
+    container_name: judol-scrapling
+    restart: unless-stopped
+    ports:
+      - "${SCRAPLING_BIND:-127.0.0.1}:8090:8090"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/healthz', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    image: oven/bun:1
+    profiles: ["api"]
+    working_dir: /app
+    command: ["bun", "run", "src/main.mts", "--serve"]
+    restart: unless-stopped
+    network_mode: host
+    user: "${PUID:-1000}:${PGID:-1000}"
+    volumes:
+      - .:/app
+    env_file:
+      - .env
+    environment:
+      SCRAPLING_URL: ${SCRAPLING_URL:-http://127.0.0.1:8090}
+      SEARXNG_URL: ${SEARXNG_URL:-http://127.0.0.1:8888}
+
+  worker:
+    image: oven/bun:1
+    profiles: ["worker"]
+    working_dir: /app
+    command: ["bun", "run", "src/worker-main.mts"]
+    restart: unless-stopped
+    network_mode: host
+    user: "${PUID:-1000}:${PGID:-1000}"
+    volumes:
+      - .:/app
+    env_file:
+      - .env
+    environment:
+      WORKERS: ${WORKERS:-8}
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL wajib}
+      SCRAPLING_URL: ${SCRAPLING_URL:-http://127.0.0.1:8090}
+      SEARXNG_URL: ${SEARXNG_URL:-http://127.0.0.1:8888}
+    stop_grace_period: 70s
+
+  # backup:
+  #   image: postgres:16-alpine
+  #   profiles: ["backup"]
+  #   depends_on:
+  #     postgres:
+  #       condition: service_healthy
+  #   user: "${PUID:-1000}:${PGID:-1000}"
+  #   volumes:
+  #     - ./backup:/backup
+  #   environment:
+  #     PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib}
+  #     POSTGRES_USER: ${POSTGRES_USER:-judol}
+  #     POSTGRES_DB: ${POSTGRES_DB:-judol}
+  #   command:
+  #     - sh
+  #     - -c
+  #     - |
+  #       set -eu
+  #       umask 077
+  #       out="/backup/judol-$$(date +%Y%m%d-%H%M%S).dump"
+  #       pg_dump -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -Fc -f "$$out"
+  #       echo "backup: $$out"
+
+  # restore:
+  #   image: postgres:16-alpine
+  #   profiles: ["restore"]
+  #   depends_on:
+  #     postgres:
+  #       condition: service_healthy
+  #   user: "${PUID:-1000}:${PGID:-1000}"
+  #   volumes:
+  #     - ./backup:/backup:ro
+  #   environment:
+  #     PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib}
+  #     POSTGRES_USER: ${POSTGRES_USER:-judol}
+  #     POSTGRES_DB: ${POSTGRES_DB:-judol}
+  #     BACKUP_FILE: ${BACKUP_FILE:-}
+  #   command:
+  #     - sh
+  #     - -c
+  #     - |
+  #       set -eu
+  #       : "$${BACKUP_FILE:?BACKUP_FILE wajib, cth: judol-20261130-181500.dump}"
+  #       test -f "/backup/$$BACKUP_FILE"
+  #       pg_restore -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" \
+  #         --clean --if-exists --no-owner --no-privileges "/backup/$$BACKUP_FILE"
+  #       echo "restore: $$BACKUP_FILE -> $$POSTGRES_DB"
