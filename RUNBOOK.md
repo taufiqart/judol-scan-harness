@@ -212,7 +212,7 @@ Semua endpoint selain `/healthz` memerlukan **Basic/Bearer token** dari `API_TOK
 | `/stats` | `GET` | Statistik scan & antrean |
 | `/search?q=&engine=&limit=` | `GET` | Jalankan pencarian |
 | `/seed` | `POST` | Tambah seed query (`{"query":"...","limit":10}`) |
-| `/urls?label=&judol=1\|0&limit=` | `GET` | Daftar URL (limit default `200`, maks `1000`) |
+| `/urls?label=&judol=1\|0&q=&limit=` | `GET` | Daftar URL, mendukung cari `q=` di URL/title (limit default `200`, maks `1000`) |
 | `/export.csv` | `GET` | Ekspor CSV dengan filter sama (`limit` default `50.000`, maks `500.000`) |
 | `/hosts` | `GET` | Daftar host |
 | `/edges` | `GET` | Relasi link antar URL/host |

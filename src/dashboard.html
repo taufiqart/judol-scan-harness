@@ -955,9 +955,10 @@ async function refresh() {
   refreshing = true;
   const dot = document.getElementById("liveDot");
   try {
-    const urlPath = state.filters.urlLabel === "all"
-      ? "/urls?limit=150"
-      : `/urls?label=${encodeURIComponent(state.filters.urlLabel)}&limit=150`;
+    const urlParams = new URLSearchParams({ limit: "150" });
+    if (state.filters.urlLabel !== "all") urlParams.set("label", state.filters.urlLabel);
+    if (state.filters.urlText.trim()) urlParams.set("q", state.filters.urlText.trim());
+    const urlPath = `/urls?${urlParams.toString()}`;
     const [stats, keywords, queries, hosts, edges, urls, proxies] = await Promise.all([
       api("/stats"),
       api("/keywords"),
@@ -1025,7 +1026,13 @@ bindPills("kwFilterPills", val => { state.filters.kwOrigin = val; renderKeywords
 bindPills("qFilterPills", val => { state.filters.qStatus = val; renderQueries(); });
 
 // Search inputs
-document.getElementById("searchUrls").addEventListener("input", e => { state.filters.urlText = e.target.value; renderUrls(); });
+let urlSearchTimer = null;
+document.getElementById("searchUrls").addEventListener("input", e => {
+  state.filters.urlText = e.target.value;
+  renderUrls();
+  clearTimeout(urlSearchTimer);
+  urlSearchTimer = setTimeout(() => refresh(), 300);
+});
 document.getElementById("searchHosts").addEventListener("input", e => { state.filters.hostText = e.target.value; renderHosts(); });
 document.getElementById("searchKws").addEventListener("input", e => { state.filters.kwText = e.target.value; renderKeywords(); });
 document.getElementById("searchQueries").addEventListener("input", e => { state.filters.qText = e.target.value; renderQueries(); });

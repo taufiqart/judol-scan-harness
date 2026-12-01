@@ -13,4 +13,7 @@ node_modules/
 __pycache__/
 *.pyc
 .venv/
+
+# scratch & test artifacts
+scratch/
 /judol-pgdata

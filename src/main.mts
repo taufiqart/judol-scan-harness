@@ -178,16 +178,39 @@ function authorized(req: Request): boolean {
   const b = Buffer.from(API_TOKEN);
   return a.length === b.length && timingSafeEqual(a, b);
 }
-function urlFilter(u: URL): { where: string; params: string[] } | null {
+function urlFilter(u: URL): { where: string; params: string[]; filtered: boolean } | null {
+  const conds: string[] = [];
+  const params: string[] = [];
+  let filtered = false;
+
   const judol = u.searchParams.get("judol");
   if (judol !== null) {
     const v = judol.toLowerCase();
-    if (v === "1" || v === "true") return { where: "label='judol'", params: [] };
-    if (v === "0" || v === "false") return { where: "label<>'judol'", params: [] };
-    return null;
+    if (v === "1" || v === "true") { conds.push("label='judol'"); filtered = true; }
+    else if (v === "0" || v === "false") { conds.push("label<>'judol'"); filtered = true; }
+    else return null;
+  } else {
+    const label = u.searchParams.get("label")?.trim();
+    if (label) {
+      params.push(label);
+      conds.push(`label=$${params.length}`);
+      filtered = true;
+    }
   }
-  const label = u.searchParams.get("label")?.trim();
-  return label ? { where: "label=$1", params: [label] } : { where: "1=1", params: [] };
+
+  const q = u.searchParams.get("q")?.trim();
+  if (q) {
+    params.push(`%${q.replace(/[%_\\]/g, "\\$&")}%`);
+    const p = `$${params.length}`;
+    conds.push(`(url ILIKE ${p} OR COALESCE(title,'') ILIKE ${p})`);
+    filtered = true;
+  }
+
+  return {
+    where: conds.length ? conds.join(" AND ") : "1=1",
+    params,
+    filtered,
+  };
 }
 function intParam(u: URL, name: string, def: number, max: number): number {
   const n = Number(u.searchParams.get(name));
@@ -239,9 +262,8 @@ Bun.serve({
       const f = urlFilter(u);
       if (!f) return new Response("bad judol (use 1/0)", { status: 400 });
       const limit = intParam(u, "limit", 200, 1000);
-      const all = f.where === "1=1";
-      const cols = all ? "url,title,label,score,depth" : "url,title,label,score,evidence,depth,fetched_at";
-      const order = all ? "id DESC" : "score DESC, id DESC";
+      const cols = f.filtered ? "url,title,label,score,evidence,depth,fetched_at" : "url,title,label,score,depth";
+      const order = f.filtered ? "score DESC, id DESC" : "id DESC";
       return Response.json(await query(
         `SELECT ${cols} FROM urls WHERE ${f.where} ORDER BY ${order} LIMIT ${limit}`,
         f.params,
