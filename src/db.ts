@@ -34,12 +34,17 @@ for (let i = 0; ; i++) {
   }
 }
 
-await sql.unsafe(`
+// Serialize schema bootstrap across concurrent worker/API containers to avoid
+// Postgres catalog race (`XX000: tuple concurrently updated` in simple_heap_update).
+await sql.begin(async (tx) => {
+  await tx.unsafe(`SELECT pg_advisory_xact_lock(7482910)`);
+
+  await tx.unsafe(`
 CREATE OR REPLACE FUNCTION unixepoch() RETURNS double precision AS
 $$ SELECT EXTRACT(EPOCH FROM now())::double precision $$ LANGUAGE sql;
 `);
 
-await sql.unsafe(`
+  await tx.unsafe(`
 CREATE TABLE IF NOT EXISTS urls (
   id SERIAL PRIMARY KEY,
   url TEXT,
@@ -137,7 +142,7 @@ CREATE TABLE IF NOT EXISTS evidence_links (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_evidence_url_host ON evidence_links ((md5(url)), found_on_host);
 `);
-await sql.unsafe(`
+  await tx.unsafe(`
   UPDATE urls SET fetched_at=FLOOR(fetched_at/1000) WHERE fetched_at > 100000000000;
   UPDATE urls SET created_at=FLOOR(created_at/1000) WHERE created_at > 100000000000;
   UPDATE urls SET claimed_at=FLOOR(claimed_at/1000) WHERE claimed_at > 100000000000;
@@ -147,6 +152,7 @@ await sql.unsafe(`
   UPDATE seed_queries SET created_at=FLOOR(created_at/1000) WHERE created_at > 100000000000;
   UPDATE proxies SET last_checked=FLOOR(last_checked/1000) WHERE last_checked > 100000000000;
 `);
+});
 
 // --- circuit breaker per engine/fetcher: 1 failure -> skip pemanggil (lintas proses) ---
 function cooldownMs(name: string, fallback: number): number {
