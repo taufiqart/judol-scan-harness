@@ -1004,6 +1004,20 @@ function renderAll() {
   renderIgnores();
 }
 
+let statsInFlight = false;
+async function refreshStats() {
+  if (statsInFlight) return;
+  statsInFlight = true;
+  try {
+    state.data.stats = await api("/stats");
+    renderStats();
+  } catch (err) {
+    console.warn("stats refresh failed:", err);
+  } finally {
+    statsInFlight = false;
+  }
+}
+
 let refreshing = false;
 function buildUrlsPath() {
   const urlParams = new URLSearchParams({ limit: "150" });
@@ -1025,20 +1039,29 @@ async function refresh() {
   if (refreshing) return;
   refreshing = true;
   const dot = document.getElementById("liveDot");
+  void refreshStats(); // jangan blokir render tabel lain saat /stats lambat
   try {
-    const urlPath = buildUrlsPath();
-    const [stats, keywords, queries, hosts, edges, urls, proxies, ignores] = await Promise.all([
-      api("/stats"),
-      api("/keywords"),
-      api("/seed_queries"),
-      api("/hosts"),
-      api("/edges"),
-      api(urlPath),
-      api("/proxies"),
-      api("/ignore_rules"),
-    ]);
-    state.data = { stats, keywords, queries, hosts, edges, urls, proxies, ignores };
-    renderAll();
+    const sections = [
+      ["urls", buildUrlsPath(), renderUrls],
+      ["keywords", "/keywords", renderKeywords],
+      ["queries", "/seed_queries", renderQueries],
+      ["hosts", "/hosts", renderHosts],
+      ["edges", "/edges", renderEdges],
+      ["proxies", "/proxies", renderProxies],
+      ["ignores", "/ignore_rules", renderIgnores],
+    ];
+    let okCount = 0;
+    let lastErr = null;
+    await Promise.all(sections.map(async ([key, path, renderFn]) => {
+      try {
+        state.data[key] = await api(path);
+        renderFn();
+        okCount++;
+      } catch (err) {
+        lastErr = err;
+      }
+    }));
+    if (okCount === 0 && lastErr) throw lastErr;
     dot.classList.remove("error");
     const now = new Date().toLocaleTimeString("id-ID", { hour12: false });
     document.getElementById("lastUpdated").textContent = `Terakhir diperbarui: ${now}`;
